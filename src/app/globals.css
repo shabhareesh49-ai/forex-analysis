@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-bg-root: #07080a;
+  --color-bg-panel: #0e1014;
+  --color-bg-elevated: #14171d;
+  --color-bg-hover: #1a1e26;
+  --color-border-subtle: #1f242e;
+  --color-border-strong: #2d3442;
+  --color-text-primary: #e8ecf1;
+  --color-text-secondary: #98a2b3;
+  --color-text-muted: #667085;
+  --color-bull: #10b981;
+  --color-bear: #ef4444;
+  --color-accent: #3b82f6;
+  --color-warn: #f59e0b;
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", "SFMono-Regular", Consolas, ui-monospace, monospace;
+}
+
+* {
+  border-color: #1f242e;
+}
+
+html,
+body {
+  background-color: #07080a;
+  color: #e8ecf1;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp financial terminal scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #07080a;
+}
+::-webkit-scrollbar-thumb {
+  background: #232834;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #333b4d;
+}
