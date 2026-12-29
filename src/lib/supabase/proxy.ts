@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getSupabasePublicConfig } from "./config";
 
 const PROTECTED_API_PREFIXES = [
+  "/api/admin",
   "/api/profile",
   "/api/watchlist",
   "/api/strategies",

@@ -21,6 +21,7 @@ export interface SystemStatusPayload {
   aiConfigured: boolean;
   aiProvider: string | null;
   aiModel: string | null;
+  isAdmin?: boolean;
   serverTimeUtc: string;
 }
 
@@ -72,7 +73,7 @@ export function TerminalProvider({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     void refreshStatus();
-  }, [refreshStatus]);
+  }, [refreshStatus, userId]);
 
   // Load Supabase session if configured
   React.useEffect(() => {

@@ -15,6 +15,7 @@ import {
   Menu,
   Search,
   Settings,
+  Shield,
   User,
   X,
 } from "lucide-react";
@@ -109,6 +110,26 @@ export function TerminalShell({ children }: { children: React.ReactNode }) {
             </Link>
           );
         })}
+        {status?.isAdmin ? (
+          <Link
+            href="/admin"
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2.5 rounded px-3 py-2 text-xs font-medium transition-colors mt-2 border-t border-[#1f242e] pt-2.5",
+              pathname.startsWith("/admin")
+                ? "bg-[#14171d] text-[#e8ecf1] border border-[#2d3442]"
+                : "text-[#98a2b3] hover:bg-[#11141a] hover:text-[#e8ecf1] border border-transparent"
+            )}
+          >
+            <Shield
+              className={cn(
+                "h-3.5 w-3.5 shrink-0",
+                pathname.startsWith("/admin") ? "text-[#3b82f6]" : "text-[#667085]"
+              )}
+            />
+            <span>Admin</span>
+          </Link>
+        ) : null}
       </nav>
 
       <div className="border-t border-[#1f242e] p-3 space-y-2 text-[10px]">

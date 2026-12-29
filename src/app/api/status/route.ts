@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { getAiAssistantConfig } from "@/lib/ai/assistant";
 import { getActiveProviderId, getProviderMetadataList } from "@/lib/market-data";
+import { isAdminUser } from "@/lib/supabase/admin";
 import { getSupabasePublicConfig, isSupabaseServiceRoleConfigured } from "@/lib/supabase/config";
+import { getAuthenticatedUser } from "@/lib/supabase/server";
 
 export async function GET() {
   const supabase = getSupabasePublicConfig();
@@ -9,6 +11,7 @@ export async function GET() {
   const activeProvider = getActiveProviderId();
   const configuredProviders = providers.filter((p) => p.configured).map((p) => p.id);
   const ai = getAiAssistantConfig();
+  const { user } = await getAuthenticatedUser();
 
   return NextResponse.json({
     supabaseConfigured: supabase.configured,
@@ -21,6 +24,7 @@ export async function GET() {
     aiConfigured: ai.configured,
     aiProvider: ai.provider,
     aiModel: ai.model,
+    isAdmin: isAdminUser(user),
     serverTimeUtc: new Date().toISOString(),
   });
 }
