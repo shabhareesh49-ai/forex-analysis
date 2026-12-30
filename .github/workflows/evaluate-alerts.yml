@@ -1,0 +1,24 @@
+name: Evaluate Verified Alerts (Closed Candles)
+
+on:
+  schedule:
+    # Runs at minute 2 of every hour (UTC) — stays well within Twelve Data 800 credits/day free tier
+    - cron: "2 * * * *"
+  workflow_dispatch:
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call protected alert cron endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing APP_URL or CRON_SECRET repository secrets."
+            exit 1
+          fi
+          curl -sfS -X POST "$APP_URL/api/alerts/cron" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"

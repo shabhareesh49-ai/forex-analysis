@@ -16,6 +16,13 @@ export interface RiskSettings {
   maxOpenPositions: number;
 }
 
+export interface NotificationSettings {
+  emailEnabled: boolean;
+  telegramEnabled: boolean;
+  telegramChatId: string;
+  includeAiSummary: boolean;
+}
+
 export interface UserProfile {
   id: string;
   displayName: string;
@@ -25,6 +32,7 @@ export interface UserProfile {
   preferredProvider: MarketDataProviderId;
   chartSettings: ChartSettings;
   riskSettings: RiskSettings;
+  notificationSettings?: NotificationSettings;
   createdAt: string;
   updatedAt: string;
 }

@@ -21,6 +21,8 @@ export interface SystemStatusPayload {
   aiConfigured: boolean;
   aiProvider: string | null;
   aiModel: string | null;
+  telegramConfigured?: boolean;
+  emailConfigured?: boolean;
   isAdmin?: boolean;
   serverTimeUtc: string;
 }

@@ -32,6 +32,7 @@ export async function GET() {
           preferredProvider: data.preferred_provider,
           chartSettings: data.chart_settings,
           riskSettings: data.risk_settings,
+          notificationSettings: data.notification_settings,
           createdAt: data.created_at,
           updatedAt: data.updated_at,
         }
@@ -75,6 +76,8 @@ export async function PATCH(request: Request) {
     updates.preferred_provider = parsed.data.preferredProvider;
   if (parsed.data.chartSettings !== undefined) updates.chart_settings = parsed.data.chartSettings;
   if (parsed.data.riskSettings !== undefined) updates.risk_settings = parsed.data.riskSettings;
+  if (parsed.data.notificationSettings !== undefined)
+    updates.notification_settings = parsed.data.notificationSettings;
 
   // Upsert so accounts created before the schema trigger ran still get a profile row seamlessly
   const { data, error } = await supabase
@@ -103,6 +106,7 @@ export async function PATCH(request: Request) {
       preferredProvider: data.preferred_provider,
       chartSettings: data.chart_settings,
       riskSettings: data.risk_settings,
+      notificationSettings: data.notification_settings,
       createdAt: data.created_at,
       updatedAt: data.updated_at,
     },

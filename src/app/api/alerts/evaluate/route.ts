@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
+import { generateGroundedAiAnalysis, getAiAssistantConfig } from "@/lib/ai/assistant";
 import { evaluateStrategyForAlert } from "@/lib/alerts/engine";
 import { fetchCandlesWithCache, MarketDataError } from "@/lib/market-data";
+import {
+  deliverAlertNotification,
+  formatAlertMessage,
+  normalizeNotificationSettings,
+} from "@/lib/notifications";
 import { getAuthenticatedUser } from "@/lib/supabase/server";
 import type { StrategyDefinition } from "@/types/strategy";
 
@@ -34,13 +40,26 @@ export async function POST() {
     });
   }
 
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("notification_settings")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  const notifSettings = normalizeNotificationSettings(profile?.notification_settings);
+  const aiConfig = getAiAssistantConfig();
+
   const details: Array<{
     alertId: string;
     symbol: string;
     emitted: number;
+    emailSent: boolean;
+    telegramSent: boolean;
     status: string;
   }> = [];
   let emittedCount = 0;
+  let emailsSent = 0;
+  let telegramSent = 0;
 
   for (const alert of activeAlerts) {
     const ver = alert.strategy_versions as {
@@ -59,6 +78,8 @@ export async function POST() {
         alertId: alert.id,
         symbol: alert.symbol,
         emitted: 0,
+        emailSent: false,
+        telegramSent: false,
         status: "Skipped: missing verified backtest or strategy version.",
       });
       continue;
@@ -89,30 +110,108 @@ export async function POST() {
         },
       });
 
+      let ruleEmailSent = false;
+      let ruleTelegramSent = false;
+
       for (const sig of evaluation.emitted) {
-        const { error: insErr } = await supabase.from("signal_events").upsert(
-          {
-            user_id: user.id,
-            alert_config_id: alert.id,
-            strategy_version_id: alert.strategy_version_id,
-            symbol: alert.symbol,
-            timeframe: alert.timeframe,
-            provider: sig.provider,
-            signal_type: sig.signalType,
-            direction: sig.direction,
-            candle_timestamp: sig.candleTimestamp,
-            entry_reference: sig.entryReference,
-            stop_loss: sig.stopLoss,
-            take_profit: sig.takeProfit,
-            risk_reward: sig.riskReward,
-            strategy_version_number: ver.version_number,
-            indicator_values: sig.indicatorValues,
-            reason: sig.reason,
-            status: "active",
-          },
-          { onConflict: "alert_config_id,candle_timestamp,signal_type" }
-        );
-        if (!insErr) emittedCount += 1;
+        const { data: insertedRows, error: insErr } = await supabase
+          .from("signal_events")
+          .upsert(
+            {
+              user_id: user.id,
+              alert_config_id: alert.id,
+              strategy_version_id: alert.strategy_version_id,
+              symbol: alert.symbol,
+              timeframe: alert.timeframe,
+              provider: sig.provider,
+              signal_type: sig.signalType,
+              direction: sig.direction,
+              candle_timestamp: sig.candleTimestamp,
+              entry_reference: sig.entryReference,
+              stop_loss: sig.stopLoss,
+              take_profit: sig.takeProfit,
+              risk_reward: sig.riskReward,
+              strategy_version_number: ver.version_number,
+              indicator_values: sig.indicatorValues,
+              reason: sig.reason,
+              status: "active",
+            },
+            {
+              onConflict: "alert_config_id,candle_timestamp,signal_type",
+              ignoreDuplicates: true,
+            }
+          )
+          .select("id");
+
+        if (!insErr && insertedRows && insertedRows.length > 0) {
+          emittedCount += 1;
+          const signalId = insertedRows[0].id as string;
+
+          if (
+            notifSettings.emailEnabled ||
+            (notifSettings.telegramEnabled && notifSettings.telegramChatId)
+          ) {
+            let aiSummary: string | null = null;
+            if (notifSettings.includeAiSummary && aiConfig.configured) {
+              try {
+                const aiRes = await generateGroundedAiAnalysis({
+                  mode: "market_summary",
+                  verifiedData: {
+                    symbol: alert.symbol,
+                    timeframe: alert.timeframe,
+                    provider: sig.provider,
+                    signalType: sig.signalType,
+                    direction: sig.direction,
+                    candleTimestamp: sig.candleTimestamp,
+                    entryReference: sig.entryReference,
+                    stopLoss: sig.stopLoss,
+                    takeProfit: sig.takeProfit,
+                    riskReward: sig.riskReward,
+                    indicatorValues: sig.indicatorValues,
+                    reason: sig.reason,
+                  },
+                  question:
+                    "Summarize in 3 short bullet points what happened on this closed candle and key risks.",
+                });
+                aiSummary = aiRes.report;
+              } catch {
+                aiSummary = null;
+              }
+            }
+
+            const message = formatAlertMessage({
+              alertName: alert.name,
+              symbol: alert.symbol,
+              timeframe: alert.timeframe,
+              strategyVersionNumber: ver.version_number,
+              signal: sig,
+              aiSummary,
+            });
+            const delivery = await deliverAlertNotification({
+              userEmail: user.email ?? null,
+              settings: notifSettings,
+              message,
+            });
+            if (delivery.emailSent) {
+              emailsSent += 1;
+              ruleEmailSent = true;
+            }
+            if (delivery.telegramSent) {
+              telegramSent += 1;
+              ruleTelegramSent = true;
+            }
+            await supabase
+              .from("signal_events")
+              .update({
+                notified_email: delivery.emailSent,
+                notified_telegram: delivery.telegramSent,
+                notification_error:
+                  delivery.errors.length > 0 ? delivery.errors.join(" | ") : null,
+              })
+              .eq("id", signalId)
+              .eq("user_id", user.id);
+          }
+        }
       }
 
       const statusNote =
@@ -133,6 +232,8 @@ export async function POST() {
         alertId: alert.id,
         symbol: alert.symbol,
         emitted: evaluation.emitted.length,
+        emailSent: ruleEmailSent,
+        telegramSent: ruleTelegramSent,
         status: statusNote,
       });
     } catch (err) {
@@ -152,6 +253,8 @@ export async function POST() {
         alertId: alert.id,
         symbol: alert.symbol,
         emitted: 0,
+        emailSent: false,
+        telegramSent: false,
         status: `Halted: ${msg}`,
       });
     }
@@ -160,6 +263,8 @@ export async function POST() {
   return NextResponse.json({
     evaluated: activeAlerts.length,
     emittedCount,
+    emailsSent,
+    telegramSent,
     details,
     evaluatedAt: new Date().toISOString(),
   });

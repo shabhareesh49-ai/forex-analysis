@@ -117,16 +117,58 @@ export function evaluateStrategyForAlert(params: {
       takeProfit: levels.takeProfit,
       riskReward,
       indicatorValues: snapshot,
-      reason: `Research alert (closed candle): ${match.reasons.join(" + ")}`,
+      reason: `Entry condition met (closed candle): ${match.reasons.join(" + ")}`,
+      provider: params.provider,
+    });
+  };
+
+  const checkExitSide = (direction: "long" | "short") => {
+    const allowed =
+      params.definition.directionMode === "both" ||
+      params.definition.directionMode === direction;
+    if (!allowed) return;
+
+    const exitRules =
+      direction === "long"
+        ? params.definition.exitRules.long
+        : params.definition.exitRules.short;
+    if (!exitRules || exitRules.length === 0) return;
+
+    const match = evaluateRuleSetAt(exitRules, lastIndex, eligibleCandles, bundle);
+    if (!match.matched) return;
+
+    const fallbackLevels = computeStopAndTargetPrices({
+      symbol: params.symbol,
+      direction,
+      entryPrice: lastCandle.close,
+      atr,
+      definition: params.definition,
+    });
+
+    emitted.push({
+      signalType: "invalidation",
+      direction,
+      candleTimestamp: lastCandle.openTimeIso,
+      entryReference: lastCandle.close,
+      stopLoss: fallbackLevels?.stopLoss ?? lastCandle.close,
+      takeProfit: fallbackLevels?.takeProfit ?? lastCandle.close,
+      riskReward: 0,
+      indicatorValues: snapshot,
+      reason: `Exit/close condition met (closed candle): ${match.reasons.join(" + ")}`,
       provider: params.provider,
     });
   };
 
   checkSide("long");
   checkSide("short");
+  checkExitSide("long");
+  checkExitSide("short");
 
   return {
     emitted,
-    skippedReason: emitted.length === 0 ? "No strategy entry conditions met on latest closed candle." : null,
+    skippedReason:
+      emitted.length === 0
+        ? "No strategy entry or exit conditions met on latest closed candle."
+        : null,
   };
 }

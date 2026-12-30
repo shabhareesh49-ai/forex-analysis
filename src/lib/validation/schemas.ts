@@ -128,6 +128,14 @@ export const profileUpdateSchema = z.object({
       maxOpenPositions: z.number().int().positive().max(50),
     })
     .optional(),
+  notificationSettings: z
+    .object({
+      emailEnabled: z.boolean(),
+      telegramEnabled: z.boolean(),
+      telegramChatId: z.string().trim().max(64),
+      includeAiSummary: z.boolean(),
+    })
+    .optional(),
 });
 
 export const watchlistAddSchema = z.object({

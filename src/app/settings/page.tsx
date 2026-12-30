@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { RefreshCw, Save } from "lucide-react";
+import { RefreshCw, Save, Send } from "lucide-react";
 import { useTerminal } from "@/components/providers/terminal-context";
 import {
   Badge,
@@ -33,6 +33,12 @@ export default function SettingsPage() {
   const [accountBalance, setAccountBalance] = React.useState(10000);
   const [defaultStopLossPips, setDefaultStopLossPips] = React.useState(20);
   const [defaultTakeProfitRR, setDefaultTakeProfitRR] = React.useState(2.0);
+  const [emailEnabled, setEmailEnabled] = React.useState(false);
+  const [telegramEnabled, setTelegramEnabled] = React.useState(false);
+  const [telegramChatId, setTelegramChatId] = React.useState("");
+  const [includeAiSummary, setIncludeAiSummary] = React.useState(false);
+  const [testingNotif, setTestingNotif] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -55,6 +61,12 @@ export default function SettingsPage() {
                 defaultStopLossPips: number;
                 defaultTakeProfitRR: number;
               };
+              notificationSettings?: {
+                emailEnabled?: boolean;
+                telegramEnabled?: boolean;
+                telegramChatId?: string;
+                includeAiSummary?: boolean;
+              };
             } | null;
           } | null
         ) => {
@@ -68,6 +80,12 @@ export default function SettingsPage() {
             setRiskPerTradePct(d.profile.riskSettings.riskPerTradePct);
             setDefaultStopLossPips(d.profile.riskSettings.defaultStopLossPips);
             setDefaultTakeProfitRR(d.profile.riskSettings.defaultTakeProfitRR);
+          }
+          if (d.profile.notificationSettings) {
+            setEmailEnabled(Boolean(d.profile.notificationSettings.emailEnabled));
+            setTelegramEnabled(Boolean(d.profile.notificationSettings.telegramEnabled));
+            setTelegramChatId(d.profile.notificationSettings.telegramChatId || "");
+            setIncludeAiSummary(Boolean(d.profile.notificationSettings.includeAiSummary));
           }
         }
       )
@@ -103,6 +121,12 @@ export default function SettingsPage() {
             maxDailyRiskPct: 3.0,
             maxOpenPositions: 3,
           },
+          notificationSettings: {
+            emailEnabled,
+            telegramEnabled,
+            telegramChatId: telegramChatId.trim(),
+            includeAiSummary,
+          },
         }),
       });
       const json = (await res.json()) as { error?: string };
@@ -113,6 +137,31 @@ export default function SettingsPage() {
       setNotice("Preferences saved to your Supabase profile.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const sendTestAlert = async () => {
+    setTestingNotif(true);
+    setTestResult(null);
+    setError(null);
+    try {
+      const res = await fetch("/api/notifications/test", { method: "POST" });
+      const json = (await res.json().catch(() => ({}))) as {
+        results?: { email?: string; telegram?: string };
+        error?: string;
+      };
+      if (!res.ok) {
+        setError(json.error || `Test failed (HTTP ${res.status}).`);
+        return;
+      }
+      const parts: string[] = [];
+      if (json.results?.email) parts.push(`Email: ${json.results.email}`);
+      if (json.results?.telegram) parts.push(`Telegram: ${json.results.telegram}`);
+      setTestResult(parts.join(" • ") || "Test request completed.");
+    } catch {
+      setError("Unable to reach /api/notifications/test.");
+    } finally {
+      setTestingNotif(false);
     }
   };
 
@@ -315,10 +364,99 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <Button type="submit" size="sm" disabled={saving}>
-            <Save className="h-3.5 w-3.5" />
-            {saving ? "Saving..." : "Save Preferences"}
-          </Button>
+          {/* Alert Notifications (Private per-user Telegram & Email) */}
+          <div className="border-t border-[#1f242e] pt-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#e8ecf1]">
+                  Alert Notifications (Private to Your Rules)
+                </h3>
+                <p className="text-[11px] text-[#667085] mt-0.5">
+                  Receive closed-candle entry &amp; exit alerts only for your own active, backtest-verified alert rules.
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Badge variant={status?.telegramConfigured ? "bull" : "warn"}>
+                  Telegram {status?.telegramConfigured ? "Bot Ready" : "Server Key Missing"}
+                </Badge>
+                <Badge variant={status?.emailConfigured ? "bull" : "warn"}>
+                  Email {status?.emailConfigured ? "Ready" : "Server Key Missing"}
+                </Badge>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="rounded border border-[#1f242e] bg-[#0b0d11] p-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={emailEnabled}
+                    onChange={(e) => setEmailEnabled(e.target.checked)}
+                    className="accent-[#3b82f6]"
+                  />
+                  <span className="font-medium text-[#e8ecf1]">
+                    Send alerts to my email ({userEmail ?? "sign in required"})
+                  </span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={includeAiSummary}
+                    onChange={(e) => setIncludeAiSummary(e.target.checked)}
+                    className="accent-[#3b82f6]"
+                  />
+                  <span className="text-[#98a2b3]">
+                    Include grounded AI chart summary (when AI key is configured)
+                  </span>
+                </label>
+              </div>
+
+              <div className="rounded border border-[#1f242e] bg-[#0b0d11] p-3 space-y-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={telegramEnabled}
+                    onChange={(e) => setTelegramEnabled(e.target.checked)}
+                    className="accent-[#3b82f6]"
+                  />
+                  <span className="font-medium text-[#e8ecf1]">Send alerts to my Telegram</span>
+                </label>
+                <div>
+                  <label className="block text-[10px] text-[#667085] mb-1">
+                    Your Telegram Chat ID (message your bot /start, then check @userinfobot)
+                  </label>
+                  <Input
+                    value={telegramChatId}
+                    onChange={(e) => setTelegramChatId(e.target.value)}
+                    placeholder="e.g. 123456789"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {testResult ? (
+              <div className="rounded border border-[#3b82f6]/30 bg-[#3b82f6]/10 p-2.5 text-[11px] text-[#93c5fd]">
+                {testResult}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" size="sm" disabled={saving}>
+              <Save className="h-3.5 w-3.5" />
+              {saving ? "Saving..." : "Save Preferences"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => void sendTestAlert()}
+              disabled={testingNotif || !userId}
+            >
+              <Send className="h-3.5 w-3.5" />
+              {testingNotif ? "Sending..." : "Send Test Alert"}
+            </Button>
+          </div>
         </form>
       </Panel>
     </div>
