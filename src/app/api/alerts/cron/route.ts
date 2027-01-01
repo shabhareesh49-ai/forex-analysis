@@ -17,8 +17,9 @@ import type { StrategyDefinition } from "@/types/strategy";
  */
 export async function POST(request: Request) {
   const cronSecret = process.env.CRON_SECRET?.trim();
-  const authHeader = request.headers.get("authorization");
-  if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
+  const authHeader = request.headers.get("authorization") ?? "";
+  const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+  if (!cronSecret || !token || token !== cronSecret) {
     return NextResponse.json(
       { error: "Unauthorized: valid CRON_SECRET Bearer token required" },
       { status: 401 }

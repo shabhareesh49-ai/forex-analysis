@@ -44,7 +44,14 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
-  if (!user && PROTECTED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
+  // /api/alerts/cron authenticates with its own CRON_SECRET Bearer token, not browser cookies
+  const isCronEndpoint = pathname === "/api/alerts/cron";
+
+  if (
+    !user &&
+    !isCronEndpoint &&
+    PROTECTED_API_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
     return NextResponse.json(
       { error: "Authentication required" },
       { status: 401 }
