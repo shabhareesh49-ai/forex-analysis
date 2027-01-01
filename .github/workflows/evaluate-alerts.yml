@@ -15,10 +15,42 @@ jobs:
           APP_URL: ${{ secrets.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Missing APP_URL or CRON_SECRET repository secrets."
+          if [ -z "$APP_URL" ]; then
+            echo "ERROR: APP_URL secret is empty or not set."
             exit 1
           fi
-          curl -sfS -X POST "$APP_URL/api/alerts/cron" \
+          if [ -z "$CRON_SECRET" ]; then
+            echo "ERROR: CRON_SECRET secret is empty or not set."
+            exit 1
+          fi
+
+          # Strip whitespace, CR/LF, surrounding quotes, and trailing slashes
+          CLEAN_URL="$(printf '%s' "$APP_URL" | tr -d '\r\n\t ' | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" -e 's:/*$::')"
+          case "$CLEAN_URL" in
+            https://*|http://*) ;;
+            *) CLEAN_URL="https://$CLEAN_URL" ;;
+          esac
+
+          TARGET="$CLEAN_URL/api/alerts/cron"
+          echo "Target endpoint: $TARGET"
+          echo "APP_URL length: ${#CLEAN_URL} chars"
+
+          BODY_FILE="$(mktemp)"
+          HTTP_CODE="$(curl -sS -o "$BODY_FILE" -w "%{http_code}" -X POST "$TARGET" \
             -H "Authorization: Bearer $CRON_SECRET" \
-            -H "Content-Type: application/json"
+            -H "Content-Type: application/json")"
+          CURL_EXIT=$?
+
+          echo "curl exit code: $CURL_EXIT"
+          echo "HTTP status: $HTTP_CODE"
+          echo "Response body:"
+          cat "$BODY_FILE"
+          echo ""
+          rm -f "$BODY_FILE"
+
+          if [ "$CURL_EXIT" -ne 0 ]; then
+            exit "$CURL_EXIT"
+          fi
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            exit 1
+          fi
